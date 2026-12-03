@@ -4,38 +4,38 @@ from abc import ABC, abstractmethod
 
 class DAO(ABC):
     @abstractmethod
-    def __init__(self, datasource=""):
-        self.__datasource = datasource
-        self.__cache = {}
+    def __init__(self, nome_arquivo=""):
+        self.__nome_arquivo = nome_arquivo
+        self.__dados = {}
         try:
-            self.__load()
+            self.__carregar()
         except FileNotFoundError:
-            self.__dump()
+            self.__salvar()
 
-    def __dump(self):
-        with open(self.__datasource, "wb") as file:
-            pickle.dump(self.__cache, file)
+    def __salvar(self):
+        with open(self.__nome_arquivo, "wb") as arquivo:
+            pickle.dump(self.__dados, arquivo)
 
-    def __load(self):
-        with open(self.__datasource, "rb") as file:
-            self.__cache = pickle.load(file)
+    def __carregar(self):
+        with open(self.__nome_arquivo, "rb") as arquivo:
+            self.__dados = pickle.load(arquivo)
 
-    def add(self, key, obj):
-        self.__cache[key] = obj
-        self.__dump()
+    def adiciona(self, chave, objeto):
+        self.__dados[chave] = objeto
+        self.__salvar()
 
-    def update(self, key, obj):
-        if key in self.__cache:
-            self.__cache[key] = obj
-            self.__dump()
+    def atualiza(self, chave, objeto):
+        if chave in self.__dados:
+            self.__dados[chave] = objeto
+            self.__salvar()
 
-    def get(self, key):
-        return self.__cache.get(key)
+    def pega(self, chave):
+        return self.__dados.get(chave)
 
-    def remove(self, key):
-        if key in self.__cache:
-            self.__cache.pop(key)
-            self.__dump()
+    def remove(self, chave):
+        if chave in self.__dados:
+            self.__dados.pop(chave)
+            self.__salvar()
 
-    def get_all(self):
-        return list(self.__cache.values())
+    def pega_todos(self):
+        return list(self.__dados.values())
