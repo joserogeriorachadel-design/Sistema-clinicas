@@ -12,15 +12,22 @@ class ControladorRelatorio:
             self.__tela_relatorio.mostra_mensagem("Nenhuma clínica cadastrada.")
             return
 
+        atendimentos = self.__controlador_sistema.controlador_atendimento.atendimentos
+        contagem = {}
+        for atendimento in atendimentos:
+            nome_clinica = atendimento.clinica.nome
+            contagem[nome_clinica] = contagem.get(nome_clinica, 0) + 1
+
         clinicas_ordenadas = sorted(
-            clinicas, key=lambda c: len(c.atendimentos), reverse=True
+            clinicas, key=lambda c: contagem.get(c.nome, 0), reverse=True
         )
 
         dados = []
         for pos, clinica in enumerate(clinicas_ordenadas, start=1):
+            total = contagem.get(clinica.nome, 0)
             dados.append(
                 f"{pos}º - Clínica: {clinica.nome} ({clinica.cidade}) | "
-                f"Total de Atendimentos: {len(clinica.atendimentos)}"
+                f"Total de Atendimentos: {total}"
             )
 
         self.__tela_relatorio.mostra_relatorio(
