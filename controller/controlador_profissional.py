@@ -1,4 +1,5 @@
 
+from dao.profissional_dao import ProfissionalDAO
 from model.profissional import Profissional
 from view.tela_profissional import TelaProfissional
 
@@ -7,22 +8,19 @@ class ControladorProfissional:
     def __init__(self, controlador_sistema):
         self.__controlador_sistema = controlador_sistema
         self.__tela_profissional = TelaProfissional()
-        self.__profissionais = []
+        self.__profissional_dao = ProfissionalDAO()
 
     @property
     def profissionais(self) -> list:
-        return self.__profissionais
+        return self.__profissional_dao.pega_todos()
 
     def busca_profissional(self, cpf: str):
-        return next(
-            (p for p in self.__profissionais if p.cpf == cpf),
-            None
-        )
+        return self.__profissional_dao.pega(cpf)
 
     def __busca_registro(self, registro: str):
         return next(
             (
-                p for p in self.__profissionais
+                p for p in self.profissionais
                 if p.registro_profissional == registro
             ),
             None
@@ -52,7 +50,7 @@ class ControladorProfissional:
             )
 
         else:
-            self.__profissionais.append(profissional)
+            self.__profissional_dao.adiciona(profissional)
             self.__tela_profissional.mostra_mensagem(
                 "Profissional cadastrado com sucesso!"
             )
@@ -66,7 +64,7 @@ class ControladorProfissional:
             )
 
         elif any(
-            a.profissional is profissional
+            a.profissional.cpf == profissional.cpf
             for a in self.__controlador_sistema
             .controlador_atendimento.atendimentos
         ):
@@ -75,7 +73,7 @@ class ControladorProfissional:
             )
 
         elif any(
-            p.profissional is profissional
+            p.profissional.cpf == profissional.cpf
             for p in self.__controlador_sistema
             .controlador_procedimento.procedimentos
         ):
@@ -84,7 +82,7 @@ class ControladorProfissional:
             )
 
         else:
-            self.__profissionais.remove(profissional)
+            self.__profissional_dao.remove(cpf)
             self.__tela_profissional.mostra_mensagem(
                 "Profissional excluído!"
             )
@@ -111,18 +109,18 @@ class ControladorProfissional:
                 "Registro inválido ou profissional não encontrado!"
             )
 
-        elif self.__busca_registro(
-            novo_registro
-        ) not in (None, profissional):
-            self.__tela_profissional.mostra_mensagem(
-                "Registro já utilizado!"
-            )
-
         else:
-            profissional.registro_profissional = novo_registro
-            self.__tela_profissional.mostra_mensagem(
-                "Registro alterado!"
-            )
+            existente = self.__busca_registro(novo_registro)
+            if existente is not None and existente.cpf != profissional.cpf:
+                self.__tela_profissional.mostra_mensagem(
+                    "Registro já utilizado!"
+                )
+            else:
+                profissional.registro_profissional = novo_registro
+                self.__profissional_dao.atualiza(profissional)
+                self.__tela_profissional.mostra_mensagem(
+                    "Registro alterado!"
+                )
 
     def altera_nome(
         self, cpf: str, novo_nome: str
@@ -142,15 +140,18 @@ class ControladorProfissional:
                 "CPF inválido ou profissional não encontrado!"
             )
 
-        elif self.busca_profissional(
-            novo_cpf
-        ) not in (None, profissional):
+        elif (
+            self.busca_profissional(novo_cpf) is not None
+            and novo_cpf != cpf_atual
+        ):
             self.__tela_profissional.mostra_mensagem(
                 "CPF já utilizado!"
             )
 
         else:
+            self.__profissional_dao.remove(cpf_atual)
             profissional.cpf = novo_cpf
+            self.__profissional_dao.adiciona(profissional)
             self.__tela_profissional.mostra_mensagem(
                 "CPF alterado!"
             )
@@ -173,6 +174,7 @@ class ControladorProfissional:
             return
 
         setattr(profissional, campo, valor)
+        self.__profissional_dao.atualiza(profissional)
 
         self.__tela_profissional.mostra_mensagem(
             "Dado alterado com sucesso!"
@@ -197,12 +199,13 @@ class ControladorProfissional:
         self.exclui_profissional(cpf)
 
     def __listar(self):
-        if not self.__profissionais:
+        profissionais = self.profissionais
+        if not profissionais:
             self.__tela_profissional.mostra_mensagem(
                 "Nenhum profissional cadastrado."
             )
 
-        for p in self.__profissionais:
+        for p in profissionais:
             self.__tela_profissional.mostra_profissional({
                 "nome": p.nome,
                 "cpf": p.cpf,
