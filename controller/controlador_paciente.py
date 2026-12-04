@@ -1,4 +1,4 @@
-
+from dao.paciente_dao import PacienteDAO
 from model.paciente import Paciente
 from view.tela_paciente import TelaPaciente
 
@@ -7,17 +7,14 @@ class ControladorPaciente:
     def __init__(self, controlador_sistema):
         self.__controlador_sistema = controlador_sistema
         self.__tela_paciente = TelaPaciente()
-        self.__pacientes = []
+        self.__paciente_dao = PacienteDAO()
 
     @property
     def pacientes(self) -> list:
-        return self.__pacientes
+        return self.__paciente_dao.pega_todos()
 
     def busca_paciente(self, cpf: str):
-        return next(
-            (p for p in self.__pacientes if p.cpf == cpf),
-            None
-        )
+        return self.__paciente_dao.pega(cpf)
 
     def cadastra_paciente(self, paciente: Paciente) -> None:
         if (
@@ -33,7 +30,7 @@ class ControladorPaciente:
                 "Já existe paciente com esse CPF!"
             )
         else:
-            self.__pacientes.append(paciente)
+            self.__paciente_dao.adiciona(paciente)
             self.__tela_paciente.mostra_mensagem(
                 "Paciente cadastrado com sucesso!"
             )
@@ -46,7 +43,7 @@ class ControladorPaciente:
                 "Paciente não encontrado!"
             )
         elif any(
-            a.paciente is paciente
+            a.paciente.cpf == paciente.cpf
             for a in self.__controlador_sistema
             .controlador_atendimento.atendimentos
         ):
@@ -55,7 +52,7 @@ class ControladorPaciente:
                 "Cancele-os antes da exclusão."
             )
         else:
-            self.__pacientes.remove(paciente)
+            self.__paciente_dao.remove(cpf)
             self.__tela_paciente.mostra_mensagem(
                 "Paciente excluído com sucesso!"
             )
@@ -76,14 +73,17 @@ class ControladorPaciente:
             self.__tela_paciente.mostra_mensagem(
                 "Paciente não encontrado ou CPF inválido!"
             )
-        elif self.busca_paciente(novo_cpf) not in (
-            None, paciente
+        elif (
+            self.busca_paciente(novo_cpf) is not None
+            and novo_cpf != cpf_atual
         ):
             self.__tela_paciente.mostra_mensagem(
                 "Novo CPF já cadastrado!"
             )
         else:
+            self.__paciente_dao.remove(cpf_atual)
             paciente.cpf = novo_cpf
+            self.__paciente_dao.adiciona(paciente)
             self.__tela_paciente.mostra_mensagem(
                 "CPF alterado com sucesso!"
             )
@@ -107,6 +107,7 @@ class ControladorPaciente:
             return
 
         setattr(paciente, campo, valor)
+        self.__paciente_dao.atualiza(paciente)
 
         self.__tela_paciente.mostra_mensagem(
             "Dado alterado com sucesso!"
@@ -129,7 +130,7 @@ class ControladorPaciente:
         )
 
         if any(
-            a.paciente is paciente
+            a.paciente.cpf == paciente.cpf
             and not Paciente(
                 paciente.cpf,
                 paciente.nome,
@@ -146,6 +147,7 @@ class ControladorPaciente:
             return
 
         paciente.data_nascimento = nova_data
+        self.__paciente_dao.atualiza(paciente)
 
         self.__tela_paciente.mostra_mensagem(
             "Data de nascimento alterada!"
@@ -159,12 +161,13 @@ class ControladorPaciente:
         self.cadastra_paciente(Paciente(**dados))
 
     def __listar(self):
-        if not self.__pacientes:
+        pacientes = self.pacientes
+        if not pacientes:
             self.__tela_paciente.mostra_mensagem(
                 "Nenhum paciente cadastrado."
             )
 
-        for p in self.__pacientes:
+        for p in pacientes:
             self.__tela_paciente.mostra_paciente({
                 "nome": p.nome,
                 "cpf": p.cpf,
