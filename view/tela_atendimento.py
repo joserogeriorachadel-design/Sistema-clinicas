@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, date as Date, time as Time
 import FreeSimpleGUI as sg
 from exceptions.valor_invalido_exception import ValorInvalidoException
@@ -50,6 +51,18 @@ class TelaAtendimento:
             return datetime.strptime(hora_str.strip(), "%H:%M").time()
         except (ValueError, AttributeError):
             raise ValueError(f"'{nome_campo}' inválido! Use o formato HH:MM.")
+
+    def _valida_cpf(self, cpf: str, campo: str = "CPF") -> str:
+        cpf = cpf.strip()
+        if not re.fullmatch(r"[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}", cpf):
+            raise ValueError(f"'{campo}' inválido! Use o formato 000.000.000-00.")
+        return cpf
+
+    def _valida_celular(self, celular: str, campo: str = "Celular") -> str:
+        celular = celular.strip()
+        if not re.fullmatch(r"\([0-9]{2}\) [0-9]{5}-[0-9]{4}", celular):
+            raise ValueError(f"'{campo}' inválido! Use o formato (00) 00000-0000.")
+        return celular
 
     def init_opcoes(self):
         opcoes = [
@@ -145,10 +158,11 @@ class TelaAtendimento:
     def init_dados_acompanhante(self):
         layout = [
             [sg.Text("Dados do Acompanhante (Paciente Menor)", font=("Helvetica", 13, "bold"))],
-            [sg.Text("CPF do Acompanhante:", size=(25, 1)), sg.InputText(key="cpf", size=(30, 1))],
-            [sg.Text("Nome do Acompanhante:", size=(25, 1)), sg.InputText(key="nome", size=(30, 1))],
-            [sg.Text("Celular:", size=(25, 1)), sg.InputText(key="celular", size=(30, 1))],
-            [sg.Text("Data Nascimento (DD/MM/AAAA):", size=(25, 1)), sg.InputText(key="data_nascimento", size=(30, 1))],
+            [sg.Text("CPF (000.000.000-00):", size=(28, 1)), sg.InputText(key="cpf", size=(30, 1))],
+            [sg.Text("Nome do Acompanhante:", size=(28, 1)), sg.InputText(key="nome", size=(30, 1))],
+            [sg.Text("Celular ((00) 00000-0000):", size=(28, 1)), sg.InputText(key="celular", size=(30, 1))],
+            [sg.Text("Data Nascimento (DD/MM/AAAA):", size=(28, 1)), sg.InputText(key="data_nascimento", size=(30, 1))],
+            [sg.Text("Relação com o Paciente:", size=(28, 1)), sg.InputText(key="relacao_paciente", size=(30, 1))],
             [sg.Button("Confirmar", size=(12, 1), bind_return_key=True), sg.Button("Cancelar", size=(12, 1))]
         ]
         self.__window = sg.Window("Cadastro de Acompanhante", layout)
@@ -162,17 +176,21 @@ class TelaAtendimento:
                 raise OperacaoCanceladaException()
 
             try:
-                cpf = values["cpf"].strip()
                 nome = values["nome"].strip()
-                celular = values["celular"].strip()
-                if not cpf or not nome or not celular:
+                relacao_paciente = values["relacao_paciente"].strip()
+                if not nome or not relacao_paciente:
                     raise ValueError("Preencha todos os campos do acompanhante!")
+
+                cpf = self._valida_cpf(values["cpf"], "CPF do acompanhante")
+                celular = self._valida_celular(values["celular"], "Celular do acompanhante")
+                data_nascimento = self._parse_data(values["data_nascimento"], "Data de nascimento")
 
                 dados = {
                     "cpf": cpf,
                     "nome": nome,
                     "celular": celular,
-                    "data_nascimento": self._parse_data(values["data_nascimento"], "Data de nascimento")
+                    "data_nascimento": data_nascimento,
+                    "relacao_paciente": relacao_paciente
                 }
                 self.close()
                 return dados
