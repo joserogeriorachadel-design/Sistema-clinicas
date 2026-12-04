@@ -1,4 +1,4 @@
-
+from dao.tipo_atendimento_dao import TipoAtendimentoDAO
 from model.tipoatendimento import TipoAtendimento
 from view.tela_tipo_atendimento import TelaTipoAtendimento
 
@@ -7,11 +7,11 @@ class ControladorTipoAtendimento:
     def __init__(self, controlador_sistema):
         self.__controlador_sistema = controlador_sistema
         self.__tela_tipo_atendimento = TelaTipoAtendimento()
-        self.__tipos_atendimento = []
+        self.__tipo_atendimento_dao = TipoAtendimentoDAO()
 
     @property
     def tipos_atendimento(self) -> list:
-        return self.__tipos_atendimento
+        return self.__tipo_atendimento_dao.pega_todos()
 
     def cadastra_tipo_atendimento(
         self, tipo_atendimento: TipoAtendimento
@@ -20,7 +20,7 @@ class ControladorTipoAtendimento:
             if self.busca_tipo_atendimento(
                 tipo_atendimento.codigo
             ) is None:
-                self.__tipos_atendimento.append(
+                self.__tipo_atendimento_dao.adiciona(
                     tipo_atendimento
                 )
 
@@ -45,7 +45,7 @@ class ControladorTipoAtendimento:
             )
 
             if any(
-                a.tipo_atendimento is tipo
+                a.tipo_atendimento.codigo == tipo.codigo
                 for a in atendimentos
             ):
                 self.__tela_tipo_atendimento.mostra_mensagem(
@@ -53,7 +53,7 @@ class ControladorTipoAtendimento:
                 )
                 return
 
-            self.__tipos_atendimento.remove(tipo)
+            self.__tipo_atendimento_dao.remove(codigo)
 
             self.__tela_tipo_atendimento.mostra_mensagem(
                 "Tipo de atendimento excluído com sucesso!"
@@ -71,6 +71,7 @@ class ControladorTipoAtendimento:
 
         if tipo is not None:
             tipo.nome = novo_nome
+            self.__tipo_atendimento_dao.atualiza(tipo)
 
             self.__tela_tipo_atendimento.mostra_mensagem(
                 "Tipo de atendimento alterado com sucesso!"
@@ -84,11 +85,7 @@ class ControladorTipoAtendimento:
     def busca_tipo_atendimento(
         self, codigo: int
     ) -> TipoAtendimento:
-        for tipo in self.__tipos_atendimento:
-            if tipo.codigo == codigo:
-                return tipo
-
-        return None
+        return self.__tipo_atendimento_dao.pega(codigo)
 
     def retorna(self) -> None:
         pass
@@ -146,7 +143,7 @@ class ControladorTipoAtendimento:
     def __alterar(self) -> None:
         self.__listar()
 
-        if not self.__tipos_atendimento:
+        if not self.tipos_atendimento:
             return
 
         codigo = (
@@ -177,7 +174,8 @@ class ControladorTipoAtendimento:
             )
 
     def __listar(self) -> None:
-        if not self.__tipos_atendimento:
+        tipos = self.tipos_atendimento
+        if not tipos:
             self.__tela_tipo_atendimento.mostra_mensagem(
                 "Nenhum tipo de atendimento cadastrado."
             )
@@ -187,7 +185,7 @@ class ControladorTipoAtendimento:
             "LISTA DE TIPOS DE ATENDIMENTO"
         )
 
-        for tipo in self.__tipos_atendimento:
+        for tipo in tipos:
             self.__tela_tipo_atendimento.mostra_tipo({
                 "codigo": tipo.codigo,
                 "nome": tipo.nome
@@ -196,7 +194,7 @@ class ControladorTipoAtendimento:
     def __excluir(self) -> None:
         self.__listar()
 
-        if not self.__tipos_atendimento:
+        if not self.tipos_atendimento:
             return
 
         codigo = (
