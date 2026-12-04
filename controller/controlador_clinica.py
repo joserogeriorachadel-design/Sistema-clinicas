@@ -1,4 +1,5 @@
 from datetime import time
+from dao.clinica_dao import ClinicaDAO
 from model.clinica import Clinica
 from view.tela_clinica import TelaClinica
 from exceptions.clinica_nao_cadastrada_exception import ClinicaNaoCadastradaException
@@ -8,17 +9,14 @@ class ControladorClinica:
     def __init__(self, controlador_sistema):
         self.__controlador_sistema = controlador_sistema
         self.__tela_clinica = TelaClinica()
-        self.__clinicas = []
+        self.__clinica_dao = ClinicaDAO()
 
     @property
     def clinicas(self) -> list:
-        return self.__clinicas
+        return self.__clinica_dao.pega_todos()
 
     def busca_clinica(self, nome: str):
-        return next(
-            (c for c in self.__clinicas if c.nome == nome),
-            None
-        )
+        return self.__clinica_dao.pega(nome)
 
     def cadastra_clinica(self, clinica: Clinica) -> None:
         if (
@@ -32,38 +30,52 @@ class ControladorClinica:
         elif clinica.horario_abertura >= clinica.horario_fechamento:
             self.__tela_clinica.mostra_mensagem("Expediente inválido!")
         else:
-            self.__clinicas.append(clinica)
+            self.__clinica_dao.adiciona(clinica)
             self.__tela_clinica.mostra_mensagem("Clínica cadastrada com sucesso!")
 
     def exclui_clinica(self, nome: str) -> None:
         clinica = self.busca_clinica(nome)
         if clinica is None:
             raise ClinicaNaoCadastradaException(nome)
-        elif clinica.atendimentos:
+        tem_atendimento = any(
+            a.clinica.nome == clinica.nome
+            for a in self.__controlador_sistema.controlador_atendimento.atendimentos
+        )
+        if clinica.atendimentos or tem_atendimento:
             self.__tela_clinica.mostra_mensagem(
                 "Cancele os atendimentos da clínica antes da exclusão!"
             )
         else:
-            self.__clinicas.remove(clinica)
+            self.__clinica_dao.remove(nome)
             self.__tela_clinica.mostra_mensagem("Clínica excluída com sucesso!")
 
     def altera_horario(self, clinica: Clinica, abertura: time, fechamento: time) -> None:
-        if clinica not in self.__clinicas or abertura >= fechamento:
-            self.__tela_clinica.mostra_mensagem("Clínica ou expediente inválido!")
-        elif any(
-            not (abertura <= a.hora_inicio < a.hora_fim <= fechamento)
-            for a in clinica.atendimentos
+        if (
+            not isinstance(clinica, Clinica)
+            or self.busca_clinica(clinica.nome) is None
+            or abertura >= fechamento
         ):
-            self.__tela_clinica.mostra_mensagem(
-                "O novo horário excluiria atendimentos já marcados!"
-            )
+            self.__tela_clinica.mostra_mensagem("Clínica ou expediente inválido!")
         else:
-            clinica.horario_abertura = abertura
-            clinica.horario_fechamento = fechamento
-            self.__tela_clinica.mostra_mensagem("Horário alterado com sucesso!")
+            atendimentos_clinica = [
+                a for a in self.__controlador_sistema.controlador_atendimento.atendimentos
+                if a.clinica.nome == clinica.nome
+            ]
+            if any(
+                not (abertura <= a.hora_inicio < a.hora_fim <= fechamento)
+                for a in atendimentos_clinica
+            ):
+                self.__tela_clinica.mostra_mensagem(
+                    "O novo horário excluiria atendimentos já marcados!"
+                )
+            else:
+                clinica.horario_abertura = abertura
+                clinica.horario_fechamento = fechamento
+                self.__clinica_dao.atualiza(clinica)
+                self.__tela_clinica.mostra_mensagem("Horário alterado com sucesso!")
 
     def clinicas_abertas(self, hora: time) -> list:
-        return [c for c in self.__clinicas if c.esta_aberta_clinica(hora)]
+        return [c for c in self.clinicas if c.esta_aberta_clinica(hora)]
 
     def altera_nome(self, nome_atual: str, novo_nome: str):
         clinica = self.busca_clinica(nome_atual)
@@ -71,10 +83,12 @@ class ControladorClinica:
             raise ClinicaNaoCadastradaException(nome_atual)
         if not novo_nome.strip():
             self.__tela_clinica.mostra_mensagem("Nome inválido!")
-        elif self.busca_clinica(novo_nome) not in (None, clinica):
+        elif self.busca_clinica(novo_nome) is not None and novo_nome != nome_atual:
             self.__tela_clinica.mostra_mensagem("Nome já utilizado!")
         else:
+            self.__clinica_dao.remove(nome_atual)
             clinica.nome = novo_nome
+            self.__clinica_dao.adiciona(clinica)
             self.__tela_clinica.mostra_mensagem("Nome alterado!")
 
     def altera_cidade(self, nome: str, nova_cidade: str):
@@ -85,6 +99,7 @@ class ControladorClinica:
             self.__tela_clinica.mostra_mensagem("Cidade vazia!")
             return
         clinica.cidade = nova_cidade
+        self.__clinica_dao.atualiza(clinica)
         self.__tela_clinica.mostra_mensagem("Dado alterado com sucesso!")
 
     def altera_descricao(self, nome: str, nova_descricao: str):
@@ -95,6 +110,7 @@ class ControladorClinica:
             self.__tela_clinica.mostra_mensagem("Descrição vazia!")
             return
         clinica.descricao = nova_descricao
+        self.__clinica_dao.atualiza(clinica)
         self.__tela_clinica.mostra_mensagem("Dado alterado com sucesso!")
 
     def retorna(self):
@@ -145,10 +161,11 @@ class ControladorClinica:
                             })
 
                 elif opcao == 5:  # Listar Todas
-                    if not self.__clinicas:
+                    clinicas = self.clinicas
+                    if not clinicas:
                         self.__tela_clinica.mostra_mensagem("Nenhuma clínica encontrada!")
                     else:
-                        for c in self.__clinicas:
+                        for c in clinicas:
                             self.__tela_clinica.mostra_clinica({
                                 "nome": c.nome,
                                 "cidade": c.cidade,
