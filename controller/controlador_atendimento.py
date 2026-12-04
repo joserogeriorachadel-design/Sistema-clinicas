@@ -1,4 +1,5 @@
 from datetime import date as Date, time as Time
+from dao.atendimento_dao import AtendimentoDAO
 from model.atendimento import Atendimento
 from model.paciente import Paciente
 from model.acompanhante import Acompanhante
@@ -23,18 +24,18 @@ class ControladorAtendimento:
     def __init__(self, controlador_sistema):
         self.__controlador_sistema = controlador_sistema
         self.__tela_atendimento = TelaAtendimento()
-        self.__atendimentos = []
-        self.__proximo_numero = 1
+        self.__atendimento_dao = AtendimentoDAO()
+        atendimentos_salvos = self.__atendimento_dao.pega_todos()
+        self.__proximo_numero = (
+            max((a.numero_atendimento for a in atendimentos_salvos), default=0) + 1
+        )
 
     @property
     def atendimentos(self) -> list:
-        return self.__atendimentos
+        return self.__atendimento_dao.pega_todos()
 
     def busca_atendimento(self, numero_atendimento: int) -> Atendimento:
-        return next(
-            (a for a in self.__atendimentos if a.numero_atendimento == numero_atendimento),
-            None
-        )
+        return self.__atendimento_dao.pega(numero_atendimento)
 
     def valida_maioridade(
         self,
@@ -72,7 +73,7 @@ class ControladorAtendimento:
             return
 
         # 2. Validação de conflito de horário para o paciente ou profissional
-        for a in self.__atendimentos:
+        for a in self.atendimentos:
             if a.data == atendimento.data:
                 if atendimento.hora_inicio < a.hora_fim and a.hora_inicio < atendimento.hora_fim:
                     if a.paciente.cpf == atendimento.paciente.cpf:
@@ -98,10 +99,10 @@ class ControladorAtendimento:
             self.__tela_atendimento.mostra_mensagem("Número de atendimento já cadastrado!")
             return
 
-        self.__atendimentos.append(atendimento)
         atendimento.clinica.registra_atendimento(atendimento)
         atendimento.clinica.inclui_paciente(atendimento.paciente)
         atendimento.clinica.inclui_profissional(atendimento.profissional)
+        self.__atendimento_dao.adiciona(atendimento)
 
         self.__proximo_numero += 1
         self.__tela_atendimento.mostra_mensagem("Atendimento agendado com sucesso!")
@@ -112,13 +113,20 @@ class ControladorAtendimento:
             self.__tela_atendimento.mostra_mensagem("Atendimento não encontrado!")
             return
 
-        self.__atendimentos.remove(atendimento)
+        self.__atendimento_dao.remove(numero_atendimento)
         atendimento.clinica.cancela_atendimento(atendimento)
 
-        if not any(a.clinica is atendimento.clinica and a.paciente is atendimento.paciente for a in self.__atendimentos):
+        atendimentos_restantes = self.atendimentos
+        if not any(
+            a.clinica.nome == atendimento.clinica.nome and a.paciente.cpf == atendimento.paciente.cpf
+            for a in atendimentos_restantes
+        ):
             atendimento.clinica.exclui_paciente(atendimento.paciente)
 
-        if not any(a.clinica is atendimento.clinica and a.profissional is atendimento.profissional for a in self.__atendimentos):
+        if not any(
+            a.clinica.nome == atendimento.clinica.nome and a.profissional.cpf == atendimento.profissional.cpf
+            for a in atendimentos_restantes
+        ):
             atendimento.clinica.exclui_profissional(atendimento.profissional)
 
         self.__tela_atendimento.mostra_mensagem("Atendimento cancelado com sucesso!")
@@ -138,8 +146,8 @@ class ControladorAtendimento:
             return
 
         # Verifica conflito de horário no reagendamento
-        for a in self.__atendimentos:
-            if a is not atendimento and a.data == data:
+        for a in self.atendimentos:
+            if a.numero_atendimento != atendimento.numero_atendimento and a.data == data:
                 if hora_inicio < a.hora_fim and a.hora_inicio < hora_fim:
                     if a.paciente.cpf == atendimento.paciente.cpf:
                         raise PacienteOcupadoException(atendimento.paciente.cpf)
@@ -163,6 +171,7 @@ class ControladorAtendimento:
         atendimento.data = data
         atendimento.hora_inicio = hora_inicio
         atendimento.hora_fim = hora_fim
+        self.__atendimento_dao.atualiza(atendimento)
         self.__tela_atendimento.mostra_mensagem("Atendimento reagendado com sucesso!")
 
     def altera_atendimento(self, numero_atendimento: int, dados: dict) -> None:
@@ -178,8 +187,8 @@ class ControladorAtendimento:
 
         if "profissional" in dados and dados["profissional"] is not None:
             novo_prof = dados["profissional"]
-            for a in self.__atendimentos:
-                if a is not atendimento and a.data == atendimento.data:
+            for a in self.atendimentos:
+                if a.numero_atendimento != atendimento.numero_atendimento and a.data == atendimento.data:
                     if atendimento.hora_inicio < a.hora_fim and a.hora_inicio < atendimento.hora_fim:
                         if a.profissional.cpf == novo_prof.cpf:
                             raise ProfissionalOcupadoException(novo_prof.cpf)
@@ -188,6 +197,7 @@ class ControladorAtendimento:
         if "tipo_atendimento" in dados and dados["tipo_atendimento"] is not None:
             atendimento.tipo_atendimento = dados["tipo_atendimento"]
 
+        self.__atendimento_dao.atualiza(atendimento)
         self.__tela_atendimento.mostra_mensagem("Atendimento alterado com sucesso!")
 
     def inclui_procedimento(self, numero_atendimento: int, procedimento: Procedimento) -> None:
@@ -197,6 +207,7 @@ class ControladorAtendimento:
             return
 
         atendimento.inclui_procedimento(procedimento)
+        self.__atendimento_dao.atualiza(atendimento)
         self.__tela_atendimento.mostra_mensagem("Procedimento incluído com sucesso!")
 
     def exclui_procedimento_atendimento(self, numero_atendimento: int, procedimento: Procedimento) -> None:
@@ -206,6 +217,7 @@ class ControladorAtendimento:
             return
 
         atendimento.remove_procedimento(procedimento)
+        self.__atendimento_dao.atualiza(atendimento)
         self.__tela_atendimento.mostra_mensagem("Procedimento removido com sucesso!")
 
     def lista_procedimentos_atendimento(self, numero_atendimento: int) -> list:
@@ -219,6 +231,7 @@ class ControladorAtendimento:
             return
 
         atendimento.adiciona_pagamento(pagamento)
+        self.__atendimento_dao.atualiza(atendimento)
         self.__tela_atendimento.mostra_mensagem("Pagamento registrado com sucesso!")
 
     def lista_pagamentos(self, numero_atendimento: int) -> list:
@@ -232,6 +245,7 @@ class ControladorAtendimento:
             return
 
         atendimento.pagamentos.pop(indice_pagamento)
+        self.__atendimento_dao.atualiza(atendimento)
         self.__tela_atendimento.mostra_mensagem("Pagamento excluído com sucesso!")
 
     def altera_pagamento(self, numero_atendimento: int, indice_pagamento: int, dados: dict) -> None:
@@ -245,6 +259,7 @@ class ControladorAtendimento:
         if "valor" in dados and dados["valor"] is not None:
             pagamento.valor_pagamento = dados["valor"]
 
+        self.__atendimento_dao.atualiza(atendimento)
         self.__tela_atendimento.mostra_mensagem("Pagamento alterado com sucesso!")
 
     def retorna(self) -> None:
@@ -337,10 +352,11 @@ class ControladorAtendimento:
                     self.registra_pagamento(num, pagamento)
 
                 elif opcao == 6:  # Listar Atendimentos
-                    if not self.__atendimentos:
+                    atendimentos = self.atendimentos
+                    if not atendimentos:
                         self.__tela_atendimento.mostra_mensagem("Nenhum atendimento cadastrado.")
                     else:
-                        for a in self.__atendimentos:
+                        for a in atendimentos:
                             self.__tela_atendimento.mostra_atendimento({
                                 "numero_atendimento": a.numero_atendimento,
                                 "clinica": a.clinica.nome,
