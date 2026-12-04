@@ -8,7 +8,7 @@ from model.pagamentodinheiro import PagamentoDinheiro
 from model.pagamentopix import PagamentoPix
 from model.pagamentocartao import PagamentoCartao
 from model.procedimento import Procedimento
-from view.tela_atendimento import TelaAtendimento
+from view.tela_atendimento import TelaAtendimento, OperacaoCanceladaException
 
 from exceptions.clinica_nao_cadastrada_exception import ClinicaNaoCadastradaException
 from exceptions.paciente_nao_cadastrado_exception import PacienteNaoCadastradoException
@@ -67,12 +67,10 @@ class ControladorAtendimento:
             self.__tela_atendimento.mostra_mensagem("Horário final deve ser posterior ao inicial!")
             return
 
-        # 1. Validação de horário de funcionamento da clínica
         if not self.valida_horario(atendimento.clinica, atendimento.hora_inicio, atendimento.hora_fim):
             self.__tela_atendimento.mostra_mensagem("Atendimento fora do horário de funcionamento da clínica!")
             return
 
-        # 2. Validação de conflito de horário para o paciente ou profissional
         for a in self.atendimentos:
             if a.data == atendimento.data:
                 if atendimento.hora_inicio < a.hora_fim and a.hora_inicio < atendimento.hora_fim:
@@ -145,7 +143,6 @@ class ControladorAtendimento:
             self.__tela_atendimento.mostra_mensagem("Atendimento fora do horário de funcionamento da clínica!")
             return
 
-        # Verifica conflito de horário no reagendamento
         for a in self.atendimentos:
             if a.numero_atendimento != atendimento.numero_atendimento and a.data == data:
                 if hora_inicio < a.hora_fim and a.hora_inicio < hora_fim:
@@ -270,28 +267,24 @@ class ControladorAtendimento:
             try:
                 opcao = self.__tela_atendimento.tela_opcoes()
 
-                if opcao == 1:  # Agendar Atendimento
+                if opcao == 1:
                     dados = self.__tela_atendimento.pega_dados_agendamento()
                     sistema = self.__controlador_sistema
 
                     erros = []
 
-                    # 1. Valida Clínica
                     clinica = sistema.controlador_clinica.busca_clinica(dados["nome_clinica"])
                     if clinica is None:
                         erros.append(str(ClinicaNaoCadastradaException(dados["nome_clinica"])))
 
-                    # 2. Valida Paciente
                     paciente = sistema.controlador_paciente.busca_paciente(dados["cpf_paciente"])
                     if paciente is None:
                         erros.append(str(PacienteNaoCadastradoException(dados["cpf_paciente"])))
 
-                    # 3. Valida Profissional
                     profissional = sistema.controlador_profissional.busca_profissional(dados["cpf_profissional"])
                     if profissional is None:
                         erros.append(str(ProfissionalNaoCadastradoException(dados["cpf_profissional"])))
 
-                    # 4. Valida Tipo de Atendimento
                     tipo = sistema.controlador_tipo_atendimento.busca_tipo_atendimento(dados["codigo_tipo"])
                     if tipo is None:
                         erros.append(str(TipoAtendimentoNaoCadastradoException(dados["codigo_tipo"])))
@@ -311,22 +304,22 @@ class ControladorAtendimento:
                     )
                     self.agenda_atendimento(atendimento)
 
-                elif opcao == 2:  # Reagendar
+                elif opcao == 2:
                     num = self.__tela_atendimento.seleciona_atendimento()
                     dados = self.__tela_atendimento.pega_dados_reagendamento()
                     self.reagenda_atendimento(num, dados["hora_inicio"], dados["hora_fim"], dados["data"])
 
-                elif opcao == 3:  # Cancelar
+                elif opcao == 3:
                     num = self.__tela_atendimento.seleciona_atendimento()
                     self.cancela_atendimento(num)
 
-                elif opcao == 4:  # Incluir Procedimento
+                elif opcao == 4:
                     num = self.__tela_atendimento.seleciona_atendimento()
                     descricao = self.__tela_atendimento.seleciona_procedimento()
                     proc = self.__controlador_sistema.controlador_procedimento.busca_procedimento(descricao)
                     self.inclui_procedimento(num, proc)
 
-                elif opcao == 5:  # Registrar Pagamento
+                elif opcao == 5:
                     num = self.__tela_atendimento.seleciona_atendimento()
                     atendimento = self.busca_atendimento(num)
                     if atendimento is None:
@@ -351,27 +344,27 @@ class ControladorAtendimento:
 
                     self.registra_pagamento(num, pagamento)
 
-                elif opcao == 6:  # Listar Atendimentos
+                elif opcao == 6:
                     atendimentos = self.atendimentos
                     if not atendimentos:
                         self.__tela_atendimento.mostra_mensagem("Nenhum atendimento cadastrado.")
                     else:
-                        for a in atendimentos:
-                            self.__tela_atendimento.mostra_atendimento({
-                                "numero_atendimento": a.numero_atendimento,
-                                "clinica": a.clinica.nome,
-                                "paciente": a.paciente.nome,
-                                "profissional": a.profissional.nome,
-                                "data": a.data.strftime("%d/%m/%Y"),
-                                "hora_inicio": a.hora_inicio.strftime("%H:%M"),
-                                "hora_fim": a.hora_fim.strftime("%H:%M"),
-                                "tipo": a.tipo_atendimento.nome,
-                                "valor_total": a.valor_total,
-                                "valor_restante": a.mostra_valor_restante(),
-                                "pago": "Sim" if a.pago() else "Não"
-                            })
+                        lista_dados = [{
+                            "numero_atendimento": a.numero_atendimento,
+                            "clinica": a.clinica.nome,
+                            "paciente": a.paciente.nome,
+                            "profissional": a.profissional.nome,
+                            "data": a.data.strftime("%d/%m/%Y"),
+                            "hora_inicio": a.hora_inicio.strftime("%H:%M"),
+                            "hora_fim": a.hora_fim.strftime("%H:%M"),
+                            "tipo": a.tipo_atendimento.nome,
+                            "valor_total": a.valor_total,
+                            "valor_restante": a.mostra_valor_restante(),
+                            "pago": "Sim" if a.pago() else "Não"
+                        } for a in atendimentos]
+                        self.__tela_atendimento.mostra_atendimentos(lista_dados)
 
-                elif opcao == 7:  # Listar Pagamentos
+                elif opcao == 7:
                     num = self.__tela_atendimento.seleciona_atendimento()
                     pagamentos = self.lista_pagamentos(num)
                     if pagamentos:
@@ -379,7 +372,7 @@ class ControladorAtendimento:
                     else:
                         self.__tela_atendimento.mostra_mensagem("Atendimento não encontrado ou sem pagamentos!")
 
-                elif opcao == 8:  # Alterar Pagamento
+                elif opcao == 8:
                     num = self.__tela_atendimento.seleciona_atendimento()
                     atendimento = self.busca_atendimento(num)
                     if atendimento is None or not atendimento.pagamentos:
@@ -390,7 +383,7 @@ class ControladorAtendimento:
                         dados_p = self.__tela_atendimento.pega_dados_alteracao_pagamento()
                         self.altera_pagamento(num, indice, dados_p)
 
-                elif opcao == 9:  # Excluir Pagamento
+                elif opcao == 9:
                     num = self.__tela_atendimento.seleciona_atendimento()
                     pagamentos = self.lista_pagamentos(num)
                     if not pagamentos:
@@ -400,7 +393,7 @@ class ControladorAtendimento:
                         indice = self.__tela_atendimento.seleciona_indice("Número do pagamento")
                         self.exclui_pagamento(num, indice)
 
-                elif opcao == 10:  # Listar Procedimentos
+                elif opcao == 10:
                     num = self.__tela_atendimento.seleciona_atendimento()
                     procedimentos = self.lista_procedimentos_atendimento(num)
                     if procedimentos:
@@ -408,7 +401,7 @@ class ControladorAtendimento:
                     else:
                         self.__tela_atendimento.mostra_mensagem("Atendimento não encontrado ou sem procedimentos!")
 
-                elif opcao == 11:  # Excluir Procedimento
+                elif opcao == 11:
                     num = self.__tela_atendimento.seleciona_atendimento()
                     procedimentos = self.lista_procedimentos_atendimento(num)
                     if not procedimentos:
@@ -419,7 +412,7 @@ class ControladorAtendimento:
                         if 0 <= idx < len(procedimentos):
                             self.exclui_procedimento_atendimento(num, procedimentos[idx])
 
-                elif opcao == 12:  # Alterar Dados do Atendimento
+                elif opcao == 12:
                     num = self.__tela_atendimento.seleciona_atendimento()
                     if self.busca_atendimento(num) is None:
                         self.__tela_atendimento.mostra_mensagem("Atendimento não encontrado!")
@@ -451,5 +444,7 @@ class ControladorAtendimento:
                     self.retorna()
                     break
 
+            except OperacaoCanceladaException:
+                continue
             except Exception as erro:
                 self.__tela_atendimento.mostra_mensagem(str(erro))

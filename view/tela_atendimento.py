@@ -1,199 +1,474 @@
 from datetime import datetime, date as Date, time as Time
+import FreeSimpleGUI as sg
 from exceptions.valor_invalido_exception import ValorInvalidoException
 
 
+class OperacaoCanceladaException(Exception):
+    pass
+
+
 class TelaAtendimento:
+    def __init__(self):
+        self.__window = None
+        sg.theme("LightBlue2")
+
+    def close(self):
+        if self.__window is not None:
+            self.__window.Close()
+            self.__window = None
+
+    def open(self):
+        button, values = self.__window.Read()
+        return button, values
+
     def mostra_mensagem(self, mensagem: str) -> None:
-        print(mensagem)
+        sg.Popup("Aviso", mensagem, font=("Helvetica", 11))
 
-    def pega_int(self, mensagem: str) -> int:
-        while True:
-            try:
-                return int(input(f"{mensagem}: "))
-            except ValueError:
-                print("Valor inválido! Digite um número inteiro.")
+    def _parse_int(self, valor_str: str, nome_campo: str) -> int:
+        try:
+            return int(valor_str.strip())
+        except (ValueError, AttributeError):
+            raise ValueError(f"'{nome_campo}' inválido! Digite um número inteiro.")
 
-    def pega_float(self, mensagem: str) -> float:
-        while True:
-            try:
-                valor = float(input(f"{mensagem}: "))
-                if valor <= 0:
-                    raise ValorInvalidoException(valor)
-                return valor
-            except ValorInvalidoException as erro:
-                print(str(erro))
-            except ValueError:
-                print("Valor inválido! Digite um número decimal.")
+    def _parse_float(self, valor_str: str, nome_campo: str) -> float:
+        try:
+            valor = float(valor_str.strip().replace(",", "."))
+        except (ValueError, AttributeError):
+            raise ValueError(f"'{nome_campo}' inválido! Digite um número decimal.")
+        if valor <= 0:
+            raise ValorInvalidoException(valor)
+        return valor
 
-    def pega_data(self, mensagem: str) -> Date:
-        while True:
-            data_str = input(f"{mensagem}: ").strip()
-            try:
-                return datetime.strptime(data_str, "%d/%m/%Y").date()
-            except ValueError:
-                print("Data inválida! Use o formato DD/MM/AAAA.")
+    def _parse_data(self, data_str: str, nome_campo: str = "Data") -> Date:
+        try:
+            return datetime.strptime(data_str.strip(), "%d/%m/%Y").date()
+        except (ValueError, AttributeError):
+            raise ValueError(f"'{nome_campo}' inválida! Use o formato DD/MM/AAAA.")
 
-    def pega_horario(self, mensagem: str) -> Time:
-        while True:
-            hora_str = input(f"{mensagem}: ").strip()
-            try:
-                return datetime.strptime(hora_str, "%H:%M").time()
-            except ValueError:
-                print("Horário inválido! Use o formato HH:MM.")
+    def _parse_horario(self, hora_str: str, nome_campo: str = "Horário") -> Time:
+        try:
+            return datetime.strptime(hora_str.strip(), "%H:%M").time()
+        except (ValueError, AttributeError):
+            raise ValueError(f"'{nome_campo}' inválido! Use o formato HH:MM.")
+
+    def init_opcoes(self):
+        opcoes = [
+            (1, "Agendar Atendimento"),
+            (2, "Reagendar Atendimento"),
+            (3, "Cancelar Atendimento"),
+            (4, "Incluir Procedimento em Atendimento"),
+            (5, "Registrar Pagamento"),
+            (6, "Listar Atendimentos"),
+            (7, "Listar Pagamentos de Atendimento"),
+            (8, "Alterar Pagamento de Atendimento"),
+            (9, "Excluir Pagamento de Atendimento"),
+            (10, "Listar Procedimentos de Atendimento"),
+            (11, "Excluir Procedimento de Atendimento"),
+            (12, "Alterar Dados do Atendimento"),
+        ]
+
+        layout = [
+            [sg.Text("MENU DE ATENDIMENTOS", font=("Helvetica", 16, "bold"), justification="center", expand_x=True)],
+            [sg.HorizontalSeparator()],
+        ]
+        for codigo, texto in opcoes:
+            layout.append([sg.Radio(f"{codigo} - {texto}", "RD_OPCAO", key=str(codigo), font=("Helvetica", 11))])
+
+        layout.append([sg.HorizontalSeparator()])
+        layout.append([
+            sg.Button("Confirmar", size=(12, 1), bind_return_key=True),
+            sg.Button("Voltar", size=(12, 1))
+        ])
+
+        self.__window = sg.Window("Menu de Atendimentos", layout, element_justification="left")
 
     def tela_opcoes(self) -> int:
-        print("\n" + "=" * 40)
-        print("         MENU DE ATENDIMENTOS")
-        print("=" * 40)
-        print("1  - Agendar Atendimento")
-        print("2  - Reagendar Atendimento")
-        print("3  - Cancelar Atendimento")
-        print("4  - Incluir Procedimento em Atendimento")
-        print("5  - Registrar Pagamento")
-        print("6  - Listar Atendimentos")
-        print("7  - Listar Pagamentos de Atendimento")
-        print("8  - Alterar Pagamento de Atendimento")
-        print("9  - Excluir Pagamento de Atendimento")
-        print("10 - Listar Procedimentos de Atendimento")
-        print("11 - Excluir Procedimento de Atendimento")
-        print("12 - Alterar Dados do Atendimento")
-        print("0  - Voltar")
-        return self.pega_int("Escolha uma opção")
+        self.init_opcoes()
+        while True:
+            button, values = self.open()
+            if button in (sg.WIN_CLOSED, "Voltar"):
+                self.close()
+                return 0
+
+            if button == "Confirmar":
+                for k, marcado in values.items():
+                    if marcado:
+                        self.close()
+                        return int(k)
+                self.mostra_mensagem("Selecione uma opção antes de confirmar!")
+
+    def init_dados_agendamento(self):
+        layout = [
+            [sg.Text("Dados do Agendamento", font=("Helvetica", 14, "bold"))],
+            [sg.Text("Nome da Clínica:", size=(26, 1)), sg.InputText(key="nome_clinica", size=(30, 1))],
+            [sg.Text("CPF do Paciente:", size=(26, 1)), sg.InputText(key="cpf_paciente", size=(30, 1))],
+            [sg.Text("CPF do Profissional:", size=(26, 1)), sg.InputText(key="cpf_profissional", size=(30, 1))],
+            [sg.Text("Código do Tipo Atendimento:", size=(26, 1)), sg.InputText(key="codigo_tipo", size=(30, 1))],
+            [sg.Text("Data (DD/MM/AAAA):", size=(26, 1)), sg.InputText(key="data", size=(30, 1))],
+            [sg.Text("Horário de Início (HH:MM):", size=(26, 1)), sg.InputText(key="hora_inicio", size=(30, 1))],
+            [sg.Text("Horário de Término (HH:MM):", size=(26, 1)), sg.InputText(key="hora_fim", size=(30, 1))],
+            [sg.Text("Valor Base (R$):", size=(26, 1)), sg.InputText(key="valor", size=(30, 1))],
+            [sg.Button("Confirmar", size=(12, 1), bind_return_key=True), sg.Button("Cancelar", size=(12, 1))]
+        ]
+        self.__window = sg.Window("Agendar Atendimento", layout)
 
     def pega_dados_agendamento(self) -> dict:
-        print("\n--- Dados do Agendamento ---")
-        nome_clinica = input("Nome da clínica: ").strip()
-        cpf_paciente = input("CPF do paciente: ").strip()
-        cpf_profissional = input("CPF do profissional: ").strip()
-        codigo_tipo = self.pega_int("Código do tipo de atendimento")
-        data = self.pega_data("Data do atendimento (DD/MM/AAAA)")
-        hora_inicio = self.pega_horario("Horário de início (HH:MM)")
-        hora_fim = self.pega_horario("Horário de término (HH:MM)")
-        valor = self.pega_float("Valor base do atendimento (R$)")
+        self.init_dados_agendamento()
+        while True:
+            button, values = self.open()
+            if button in (sg.WIN_CLOSED, "Cancelar"):
+                self.close()
+                raise OperacaoCanceladaException()
 
-        return {
-            "nome_clinica": nome_clinica,
-            "cpf_paciente": cpf_paciente,
-            "cpf_profissional": cpf_profissional,
-            "codigo_tipo": codigo_tipo,
-            "data": data,
-            "hora_inicio": hora_inicio,
-            "hora_fim": hora_fim,
-            "valor": valor
-        }
+            try:
+                nome_clinica = values["nome_clinica"].strip()
+                cpf_paciente = values["cpf_paciente"].strip()
+                cpf_profissional = values["cpf_profissional"].strip()
+                if not nome_clinica or not cpf_paciente or not cpf_profissional:
+                    raise ValueError("Preencha clínica, CPF do paciente e CPF do profissional!")
+
+                dados = {
+                    "nome_clinica": nome_clinica,
+                    "cpf_paciente": cpf_paciente,
+                    "cpf_profissional": cpf_profissional,
+                    "codigo_tipo": self._parse_int(values["codigo_tipo"], "Código do tipo de atendimento"),
+                    "data": self._parse_data(values["data"], "Data do atendimento"),
+                    "hora_inicio": self._parse_horario(values["hora_inicio"], "Horário de início"),
+                    "hora_fim": self._parse_horario(values["hora_fim"], "Horário de término"),
+                    "valor": self._parse_float(values["valor"], "Valor base do atendimento")
+                }
+                self.close()
+                return dados
+            except Exception as erro:
+                self.mostra_mensagem(str(erro))
+
+    def init_dados_acompanhante(self):
+        layout = [
+            [sg.Text("Dados do Acompanhante (Paciente Menor)", font=("Helvetica", 13, "bold"))],
+            [sg.Text("CPF do Acompanhante:", size=(25, 1)), sg.InputText(key="cpf", size=(30, 1))],
+            [sg.Text("Nome do Acompanhante:", size=(25, 1)), sg.InputText(key="nome", size=(30, 1))],
+            [sg.Text("Celular:", size=(25, 1)), sg.InputText(key="celular", size=(30, 1))],
+            [sg.Text("Data Nascimento (DD/MM/AAAA):", size=(25, 1)), sg.InputText(key="data_nascimento", size=(30, 1))],
+            [sg.Button("Confirmar", size=(12, 1), bind_return_key=True), sg.Button("Cancelar", size=(12, 1))]
+        ]
+        self.__window = sg.Window("Cadastro de Acompanhante", layout)
 
     def pega_dados_acompanhante(self) -> dict:
-        print("\n--- Dados do Acompanhante ---")
-        cpf = input("CPF do acompanhante: ").strip()
-        nome = input("Nome do acompanhante: ").strip()
-        celular = input("Celular do acompanhante: ").strip()
-        data_nascimento = self.pega_data("Data de nascimento (DD/MM/AAAA)")
+        self.init_dados_acompanhante()
+        while True:
+            button, values = self.open()
+            if button in (sg.WIN_CLOSED, "Cancelar"):
+                self.close()
+                raise OperacaoCanceladaException()
 
-        return {
-            "cpf": cpf,
-            "nome": nome,
-            "celular": celular,
-            "data_nascimento": data_nascimento
-        }
+            try:
+                cpf = values["cpf"].strip()
+                nome = values["nome"].strip()
+                celular = values["celular"].strip()
+                if not cpf or not nome or not celular:
+                    raise ValueError("Preencha todos os campos do acompanhante!")
+
+                dados = {
+                    "cpf": cpf,
+                    "nome": nome,
+                    "celular": celular,
+                    "data_nascimento": self._parse_data(values["data_nascimento"], "Data de nascimento")
+                }
+                self.close()
+                return dados
+            except Exception as erro:
+                self.mostra_mensagem(str(erro))
 
     def seleciona_atendimento(self) -> int:
-        return self.pega_int("Número do atendimento")
-
-    def pega_dados_reagendamento(self) -> dict:
-        print("\n--- Reagendamento de Atendimento ---")
-        data = self.pega_data("Nova data (DD/MM/AAAA)")
-        hora_inicio = self.pega_horario("Novo horário de início (HH:MM)")
-        hora_fim = self.pega_horario("Novo horário de término (HH:MM)")
-
-        return {
-            "data": data,
-            "hora_inicio": hora_inicio,
-            "hora_fim": hora_fim
-        }
+        layout = [
+            [sg.Text("Selecionar Atendimento", font=("Helvetica", 13, "bold"))],
+            [sg.Text("Número do Atendimento:", size=(22, 1)), sg.InputText(key="numero", size=(20, 1))],
+            [sg.Button("Confirmar", size=(12, 1), bind_return_key=True), sg.Button("Cancelar", size=(12, 1))]
+        ]
+        self.__window = sg.Window("Selecionar Atendimento", layout)
+        while True:
+            button, values = self.open()
+            if button in (sg.WIN_CLOSED, "Cancelar"):
+                self.close()
+                raise OperacaoCanceladaException()
+            try:
+                num = self._parse_int(values["numero"], "Número do atendimento")
+                self.close()
+                return num
+            except Exception as erro:
+                self.mostra_mensagem(str(erro))
 
     def seleciona_procedimento(self) -> str:
-        return input("Descrição do procedimento: ").strip()
-
-    def seleciona_forma_pagamento(self) -> int:
-        print("\n--- Forma de Pagamento ---")
-        print("1 - Dinheiro")
-        print("2 - Pix")
-        print("3 - Cartão")
-        return self.pega_int("Escolha a forma de pagamento")
-
-    def pega_dados_dinheiro(self) -> dict:
-        data = self.pega_data("Data do pagamento (DD/MM/AAAA)")
-        valor = self.pega_float("Valor do pagamento (R$)")
-        return {
-            "data": data,
-            "valor_pagamento": valor
-        }
-
-    def pega_dados_pix(self) -> dict:
-        data = self.pega_data("Data do pagamento (DD/MM/AAAA)")
-        valor = self.pega_float("Valor do pagamento (R$)")
-        cpf = input("CPF do pagador: ").strip()
-        return {
-            "data": data,
-            "valor_pagamento": valor,
-            "cpf": cpf
-        }
-
-    def pega_dados_cartao(self) -> dict:
-        data = self.pega_data("Data do pagamento (DD/MM/AAAA)")
-        valor = self.pega_float("Valor do pagamento (R$)")
-        bandeira = input("Bandeira do cartão: ").strip()
-        numero = input("Número do cartão: ").strip()
-
-        return {
-            "data": data,
-            "valor_pagamento": valor,
-            "bandeira": bandeira,
-            "numero": numero
-        }
-
-    def mostra_atendimento(self, dados: dict) -> None:
-        print("\n----------------------------------------")
-        print(f"Número do Atendimento: {dados['numero_atendimento']}")
-        print(f"Clínica: {dados['clinica']}")
-        print(f"Paciente: {dados['paciente']}")
-        print(f"Profissional: {dados['profissional']}")
-        print(f"Data: {dados['data']}")
-        print(f"Horário: {dados['hora_inicio']} - {dados['hora_fim']}")
-        print(f"Tipo: {dados['tipo']}")
-        print(f"Valor Total: R$ {dados['valor_total']:.2f}")
-        print(f"Valor Restante: R$ {dados['valor_restante']:.2f}")
-        print(f"Pago: {dados['pago']}")
-        print("----------------------------------------")
-
-    def mostra_pagamentos(self, pagamentos: list) -> None:
-        print("\n--- Lista de Pagamentos ---")
-        for i, item in enumerate(pagamentos):
-            print(f"[{i}] {item}")
-
-    def mostra_procedimentos(self, procedimentos: list) -> None:
-        print("\n--- Lista de Procedimentos ---")
-        for i, item in enumerate(procedimentos):
-            print(f"[{i}] {item}")
+        layout = [
+            [sg.Text("Incluir Procedimento", font=("Helvetica", 13, "bold"))],
+            [sg.Text("Descrição do Procedimento:", size=(24, 1)), sg.InputText(key="descricao", size=(30, 1))],
+            [sg.Button("Confirmar", size=(12, 1), bind_return_key=True), sg.Button("Cancelar", size=(12, 1))]
+        ]
+        self.__window = sg.Window("Selecionar Procedimento", layout)
+        while True:
+            button, values = self.open()
+            if button in (sg.WIN_CLOSED, "Cancelar"):
+                self.close()
+                raise OperacaoCanceladaException()
+            desc = values["descricao"].strip()
+            if desc:
+                self.close()
+                return desc
+            self.mostra_mensagem("Informe a descrição do procedimento!")
 
     def seleciona_indice(self, label: str) -> int:
-        return self.pega_int(f"Informe o {label}")
+        layout = [
+            [sg.Text(f"Selecionar {label}", font=("Helvetica", 13, "bold"))],
+            [sg.Text(f"{label} (índice):", size=(24, 1)), sg.InputText(key="indice", size=(15, 1))],
+            [sg.Button("Confirmar", size=(12, 1), bind_return_key=True), sg.Button("Cancelar", size=(12, 1))]
+        ]
+        self.__window = sg.Window("Selecionar Índice", layout)
+        while True:
+            button, values = self.open()
+            if button in (sg.WIN_CLOSED, "Cancelar"):
+                self.close()
+                raise OperacaoCanceladaException()
+            try:
+                idx = self._parse_int(values["indice"], label)
+                self.close()
+                return idx
+            except Exception as erro:
+                self.mostra_mensagem(str(erro))
+
+    def pega_dados_reagendamento(self) -> dict:
+        layout = [
+            [sg.Text("Reagendar Atendimento", font=("Helvetica", 13, "bold"))],
+            [sg.Text("Nova Data (DD/MM/AAAA):", size=(25, 1)), sg.InputText(key="data", size=(25, 1))],
+            [sg.Text("Novo Início (HH:MM):", size=(25, 1)), sg.InputText(key="hora_inicio", size=(25, 1))],
+            [sg.Text("Novo Término (HH:MM):", size=(25, 1)), sg.InputText(key="hora_fim", size=(25, 1))],
+            [sg.Button("Confirmar", size=(12, 1), bind_return_key=True), sg.Button("Cancelar", size=(12, 1))]
+        ]
+        self.__window = sg.Window("Reagendamento", layout)
+        while True:
+            button, values = self.open()
+            if button in (sg.WIN_CLOSED, "Cancelar"):
+                self.close()
+                raise OperacaoCanceladaException()
+            try:
+                dados = {
+                    "data": self._parse_data(values["data"], "Nova data"),
+                    "hora_inicio": self._parse_horario(values["hora_inicio"], "Novo horário de início"),
+                    "hora_fim": self._parse_horario(values["hora_fim"], "Novo horário de término")
+                }
+                self.close()
+                return dados
+            except Exception as erro:
+                self.mostra_mensagem(str(erro))
+
+    def seleciona_forma_pagamento(self) -> int:
+        layout = [
+            [sg.Text("Forma de Pagamento", font=("Helvetica", 13, "bold"))],
+            [sg.Radio("1 - Dinheiro", "RD_PAG", key="1", default=True)],
+            [sg.Radio("2 - Pix", "RD_PAG", key="2")],
+            [sg.Radio("3 - Cartão", "RD_PAG", key="3")],
+            [sg.Button("Confirmar", size=(12, 1), bind_return_key=True), sg.Button("Cancelar", size=(12, 1))]
+        ]
+        self.__window = sg.Window("Forma de Pagamento", layout)
+        button, values = self.open()
+        self.close()
+        if button in (sg.WIN_CLOSED, "Cancelar"):
+            return 0
+        for k, marcado in values.items():
+            if marcado:
+                return int(k)
+        return 0
+
+    def pega_dados_dinheiro(self) -> dict:
+        layout = [
+            [sg.Text("Pagamento em Dinheiro", font=("Helvetica", 13, "bold"))],
+            [sg.Text("Data (DD/MM/AAAA):", size=(22, 1)), sg.InputText(key="data", size=(25, 1))],
+            [sg.Text("Valor (R$):", size=(22, 1)), sg.InputText(key="valor", size=(25, 1))],
+            [sg.Button("Confirmar", size=(12, 1), bind_return_key=True), sg.Button("Cancelar", size=(12, 1))]
+        ]
+        self.__window = sg.Window("Pagamento Dinheiro", layout)
+        while True:
+            button, values = self.open()
+            if button in (sg.WIN_CLOSED, "Cancelar"):
+                self.close()
+                raise OperacaoCanceladaException()
+            try:
+                dados = {
+                    "data": self._parse_data(values["data"], "Data do pagamento"),
+                    "valor_pagamento": self._parse_float(values["valor"], "Valor do pagamento")
+                }
+                self.close()
+                return dados
+            except Exception as erro:
+                self.mostra_mensagem(str(erro))
+
+    def pega_dados_pix(self) -> dict:
+        layout = [
+            [sg.Text("Pagamento via Pix", font=("Helvetica", 13, "bold"))],
+            [sg.Text("Data (DD/MM/AAAA):", size=(22, 1)), sg.InputText(key="data", size=(25, 1))],
+            [sg.Text("Valor (R$):", size=(22, 1)), sg.InputText(key="valor", size=(25, 1))],
+            [sg.Text("CPF do Pagador:", size=(22, 1)), sg.InputText(key="cpf", size=(25, 1))],
+            [sg.Button("Confirmar", size=(12, 1), bind_return_key=True), sg.Button("Cancelar", size=(12, 1))]
+        ]
+        self.__window = sg.Window("Pagamento Pix", layout)
+        while True:
+            button, values = self.open()
+            if button in (sg.WIN_CLOSED, "Cancelar"):
+                self.close()
+                raise OperacaoCanceladaException()
+            try:
+                cpf = values["cpf"].strip()
+                if not cpf:
+                    raise ValueError("Informe o CPF do pagador!")
+                dados = {
+                    "data": self._parse_data(values["data"], "Data do pagamento"),
+                    "valor_pagamento": self._parse_float(values["valor"], "Valor do pagamento"),
+                    "cpf": cpf
+                }
+                self.close()
+                return dados
+            except Exception as erro:
+                self.mostra_mensagem(str(erro))
+
+    def pega_dados_cartao(self) -> dict:
+        bandeiras = ["Visa", "Mastercard", "Elo", "American Express", "Hipercard"]
+        layout = [
+            [sg.Text("Pagamento com Cartão", font=("Helvetica", 13, "bold"))],
+            [sg.Text("Data (DD/MM/AAAA):", size=(22, 1)), sg.InputText(key="data", size=(25, 1))],
+            [sg.Text("Valor (R$):", size=(22, 1)), sg.InputText(key="valor", size=(25, 1))],
+            [sg.Text("Bandeira:", size=(22, 1)), sg.Combo(bandeiras, default_value="Visa", key="bandeira", size=(23, 1))],
+            [sg.Text("Número do Cartão:", size=(22, 1)), sg.InputText(key="numero", size=(25, 1))],
+            [sg.Button("Confirmar", size=(12, 1), bind_return_key=True), sg.Button("Cancelar", size=(12, 1))]
+        ]
+        self.__window = sg.Window("Pagamento Cartão", layout)
+        while True:
+            button, values = self.open()
+            if button in (sg.WIN_CLOSED, "Cancelar"):
+                self.close()
+                raise OperacaoCanceladaException()
+            try:
+                bandeira = str(values["bandeira"]).strip()
+                numero = values["numero"].strip()
+                if not bandeira or not numero:
+                    raise ValueError("Informe a bandeira e o número do cartão!")
+                dados = {
+                    "data": self._parse_data(values["data"], "Data do pagamento"),
+                    "valor_pagamento": self._parse_float(values["valor"], "Valor do pagamento"),
+                    "bandeira": bandeira,
+                    "numero": numero
+                }
+                self.close()
+                return dados
+            except Exception as erro:
+                self.mostra_mensagem(str(erro))
 
     def pega_dados_alteracao_pagamento(self) -> dict:
-        valor = self.pega_float("Novo valor do pagamento (R$)")
-        return {"valor": valor}
+        layout = [
+            [sg.Text("Alterar Pagamento", font=("Helvetica", 13, "bold"))],
+            [sg.Text("Novo Valor (R$):", size=(20, 1)), sg.InputText(key="valor", size=(20, 1))],
+            [sg.Button("Confirmar", size=(12, 1), bind_return_key=True), sg.Button("Cancelar", size=(12, 1))]
+        ]
+        self.__window = sg.Window("Alterar Pagamento", layout)
+        while True:
+            button, values = self.open()
+            if button in (sg.WIN_CLOSED, "Cancelar"):
+                self.close()
+                raise OperacaoCanceladaException()
+            try:
+                valor = self._parse_float(values["valor"], "Novo valor do pagamento")
+                self.close()
+                return {"valor": valor}
+            except Exception as erro:
+                self.mostra_mensagem(str(erro))
+
+    def mostra_atendimentos(self, lista_dados: list) -> None:
+        cabecalhos = ["Nº", "Clínica", "Paciente", "Profissional", "Data", "Horário", "Tipo", "Total", "Restante", "Pago"]
+        linhas = [
+            [
+                d["numero_atendimento"],
+                d["clinica"],
+                d["paciente"],
+                d["profissional"],
+                d["data"],
+                f"{d['hora_inicio']}-{d['hora_fim']}",
+                d["tipo"],
+                f"R$ {d['valor_total']:.2f}",
+                f"R$ {d['valor_restante']:.2f}",
+                d["pago"]
+            ]
+            for d in lista_dados
+        ]
+        layout = [
+            [sg.Text("Atendimentos Cadastrados", font=("Helvetica", 14, "bold"))],
+            [sg.Table(
+                values=linhas,
+                headings=cabecalhos,
+                auto_size_columns=False,
+                col_widths=[5, 16, 16, 16, 11, 12, 14, 10, 10, 6],
+                justification="center",
+                num_rows=min(max(len(linhas), 4), 15)
+            )],
+            [sg.Button("Fechar", size=(12, 1), bind_return_key=True)]
+        ]
+        self.__window = sg.Window("Lista de Atendimentos", layout)
+        self.open()
+        self.close()
+
+    def mostra_atendimento(self, dados: dict) -> None:
+        self.mostra_atendimentos([dados])
+
+    def mostra_pagamentos(self, pagamentos: list) -> None:
+        linhas = [[i, str(item)] for i, item in enumerate(pagamentos)]
+        layout = [
+            [sg.Text("Pagamentos do Atendimento", font=("Helvetica", 13, "bold"))],
+            [sg.Table(values=linhas, headings=["Índice", "Detalhes do Pagamento"], auto_size_columns=False,
+                      col_widths=[8, 55], justification="left", num_rows=min(max(len(linhas), 3), 10))],
+            [sg.Button("Fechar", size=(12, 1), bind_return_key=True)]
+        ]
+        self.__window = sg.Window("Lista de Pagamentos", layout)
+        self.open()
+        self.close()
+
+    def mostra_procedimentos(self, procedimentos: list) -> None:
+        linhas = [[i, str(item)] for i, item in enumerate(procedimentos)]
+        layout = [
+            [sg.Text("Procedimentos do Atendimento", font=("Helvetica", 13, "bold"))],
+            [sg.Table(values=linhas, headings=["Índice", "Procedimento"], auto_size_columns=False,
+                      col_widths=[8, 55], justification="left", num_rows=min(max(len(linhas), 3), 10))],
+            [sg.Button("Fechar", size=(12, 1), bind_return_key=True)]
+        ]
+        self.__window = sg.Window("Lista de Procedimentos", layout)
+        self.open()
+        self.close()
 
     def pega_dados_alteracao(self) -> dict:
-        print("\n--- Alterar Dados do Atendimento ---")
-        cpf_profissional = input("Novo CPF do profissional (ou Enter para manter): ").strip()
-        codigo_tipo_str = input("Novo código do tipo de atendimento (ou Enter para manter): ").strip()
-        valor_str = input("Novo valor base do atendimento (ou Enter para manter): ").strip()
+        layout = [
+            [sg.Text("Alterar Dados do Atendimento", font=("Helvetica", 13, "bold"))],
+            [sg.Text("(Deixe em branco os campos que deseja manter)", font=("Helvetica", 9, "italic"))],
+            [sg.Text("Novo CPF do Profissional:", size=(28, 1)), sg.InputText(key="cpf_profissional", size=(25, 1))],
+            [sg.Text("Novo Código Tipo Atendimento:", size=(28, 1)), sg.InputText(key="codigo_tipo", size=(25, 1))],
+            [sg.Text("Novo Valor Base (R$):", size=(28, 1)), sg.InputText(key="valor", size=(25, 1))],
+            [sg.Button("Confirmar", size=(12, 1), bind_return_key=True), sg.Button("Cancelar", size=(12, 1))]
+        ]
+        self.__window = sg.Window("Alterar Atendimento", layout)
+        while True:
+            button, values = self.open()
+            if button in (sg.WIN_CLOSED, "Cancelar"):
+                self.close()
+                raise OperacaoCanceladaException()
 
-        codigo_tipo = int(codigo_tipo_str) if codigo_tipo_str.isdigit() else None
-        valor = float(valor_str) if valor_str and float(valor_str) > 0 else None
+            try:
+                cpf_prof = values["cpf_profissional"].strip()
+                cod_str = values["codigo_tipo"].strip()
+                val_str = values["valor"].strip()
 
-        return {
-            "cpf_profissional": cpf_profissional if cpf_profissional else None,
-            "codigo_tipo": codigo_tipo,
-            "valor": valor
-        }
+                codigo_tipo = self._parse_int(cod_str, "Código do tipo de atendimento") if cod_str else None
+                valor = self._parse_float(val_str, "Valor base") if val_str else None
+
+                self.close()
+                return {
+                    "cpf_profissional": cpf_prof if cpf_prof else None,
+                    "codigo_tipo": codigo_tipo,
+                    "valor": valor
+                }
+            except Exception as erro:
+                self.mostra_mensagem(str(erro))
