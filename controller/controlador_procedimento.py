@@ -1,4 +1,4 @@
-
+from dao.procedimento_dao import ProcedimentoDAO
 from model.procedimento import Procedimento
 from view.tela_procedimento import TelaProcedimento
 
@@ -7,20 +7,14 @@ class ControladorProcedimento:
     def __init__(self, controlador_sistema):
         self.__controlador_sistema = controlador_sistema
         self.__tela_procedimento = TelaProcedimento()
-        self.__procedimentos = []
+        self.__procedimento_dao = ProcedimentoDAO()
 
     @property
     def procedimentos(self) -> list:
-        return self.__procedimentos
+        return self.__procedimento_dao.pega_todos()
 
     def busca_procedimento(self, descricao: str):
-        return next(
-            (
-                p for p in self.__procedimentos
-                if p.descricao == descricao
-            ),
-            None
-        )
+        return self.__procedimento_dao.pega(descricao)
 
     def cadastra_procedimento(
         self, proc: Procedimento
@@ -42,7 +36,7 @@ class ControladorProcedimento:
             )
 
         else:
-            self.__procedimentos.append(proc)
+            self.__procedimento_dao.adiciona(proc)
             self.__tela_procedimento.mostra_mensagem(
                 "Procedimento cadastrado!"
             )
@@ -58,9 +52,10 @@ class ControladorProcedimento:
             )
 
         elif any(
-            proc in atendimento.procedimentos
+            p.descricao == proc.descricao
             for atendimento in self.__controlador_sistema
             .controlador_atendimento.atendimentos
+            for p in atendimento.procedimentos
         ):
             self.__tela_procedimento.mostra_mensagem(
                 "Procedimento utilizado em atendimentos. "
@@ -68,7 +63,7 @@ class ControladorProcedimento:
             )
 
         else:
-            self.__procedimentos.remove(proc)
+            self.__procedimento_dao.remove(descricao)
             self.__tela_procedimento.mostra_mensagem(
                 "Procedimento excluído!"
             )
@@ -87,15 +82,18 @@ class ControladorProcedimento:
                 "ou descrição inválida!"
             )
 
-        elif self.busca_procedimento(
-            nova_descricao
-        ) not in (None, proc):
+        elif (
+            self.busca_procedimento(nova_descricao) is not None
+            and nova_descricao != descricao_atual
+        ):
             self.__tela_procedimento.mostra_mensagem(
                 "Descrição já utilizada!"
             )
 
         else:
+            self.__procedimento_dao.remove(descricao_atual)
             proc.descricao = nova_descricao
+            self.__procedimento_dao.adiciona(proc)
             self.__tela_procedimento.mostra_mensagem(
                 "Descrição alterada!"
             )
@@ -125,7 +123,7 @@ class ControladorProcedimento:
         for atendimento in atendimentos:
             qtd = sum(
                 1 for p in atendimento.procedimentos
-                if p is proc
+                if p.descricao == proc.descricao
             )
 
             novo_total = (
@@ -144,6 +142,7 @@ class ControladorProcedimento:
                 return
 
         proc.custo = novo_custo
+        self.__procedimento_dao.atualiza(proc)
 
         self.__tela_procedimento.mostra_mensagem(
             "Custo alterado!"
@@ -164,6 +163,7 @@ class ControladorProcedimento:
             return
 
         proc.profissional = novo_profissional
+        self.__procedimento_dao.atualiza(proc)
 
         self.__tela_procedimento.mostra_mensagem(
             "Profissional alterado!"
@@ -247,12 +247,13 @@ class ControladorProcedimento:
             )
 
     def __listar(self):
-        if not self.__procedimentos:
+        procedimentos = self.procedimentos
+        if not procedimentos:
             self.__tela_procedimento.mostra_mensagem(
                 "Nenhum procedimento cadastrado."
             )
 
-        for proc in self.__procedimentos:
+        for proc in procedimentos:
             self.__tela_procedimento.mostra_procedimento({
                 "descricao": proc.descricao,
                 "custo": proc.custo,
